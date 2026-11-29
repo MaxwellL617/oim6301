@@ -180,7 +180,7 @@ def _(ask, towns_database):
     ask(towns_database, """
         SELECT name, income_per_capita_dollars,
                round(income_per_capita_dollars / 12, 1) AS monthly_income
-        FROM towns
+        FROM towns 
         ORDER BY monthly_income DESC
         LIMIT 3
     """)
@@ -207,6 +207,35 @@ def _(mo):
     3. In the same markdown cell, explain why Nantucket's share is exactly 100.
 
     **Going further.** For each county, find the town with the largest share of its people.
+    """)
+    return
+
+
+@app.cell
+def _(ask, towns_database):
+    ask(towns_database, """
+        SELECT t.name, t.income_per_capita_dollars,
+               round(t.income_per_capita_dollars / 12, 1) AS monthly_income,
+               (t.population / c.population) * 100 AS percent_county_pop
+        FROM towns AS t
+        JOIN counties AS c ON t.county = c.name
+        ORDER BY percent_county_pop DESC
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    The number of rows is the same as the number of towns because it is being organized by town the information being calculated or aggregated is on a by town babsis so each town should appear exactly once no more no less
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    Nantucket has 100% because it is the only town in the county
     """)
     return
 
@@ -268,6 +297,24 @@ def _(mo):
     *Check yourself: four territories, Columbia, Bentonville, Dallas and Austin.*
 
     **Going further.** List the employees with the number of territories each covers, and check that the counts add up to the rows of `employee_territories`. Then find the same four territories with `WHERE NOT EXISTS (...)`.
+    """)
+    return
+
+
+@app.cell
+def _(ask, northwind_database):
+    ask(northwind_database, """
+        SELECT EmployeeID, LastName FROM employee_territories 
+        LEFT JOIN employees USING (EmployeeID)
+        WHERE employee_territories IS NULL
+    """)
+    return
+
+
+@app.cell
+def _(ask, northwind_database):
+    ask(northwind_database, """
+        SELECT * from Employees
     """)
     return
 
@@ -399,6 +446,37 @@ def _(mo):
     return
 
 
+@app.cell
+def _(ask, northwind_database):
+    ask(northwind_database, """
+        SELECT * from shippers
+    """)
+    return
+
+
+@app.cell
+def _(ask, northwind_database):
+    ask(northwind_database, """
+        SELECT * FROM regions
+    """)
+    return
+
+
+@app.cell
+def _(ask, northwind_database):
+    ask(northwind_database, """
+        SELECT o.OrderID, o.Freight, line_counts.number_of_lines
+        FROM orders AS o
+        JOIN (
+            SELECT OrderID, count(*) AS number_of_lines
+            FROM order_details
+            GROUP BY OrderID
+        ) AS line_counts ON line_counts.OrderID = o.OrderID
+        ORDER BY o.OrderID
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -415,6 +493,22 @@ def _(mo):
     *Check yourself: Beverages first, with about 13,375,939, and all eight, added before rounding, give 63,856,337.63.*
 
     **Going further.** Compute revenue by category for each year, and find the category that grew the most.
+    """)
+    return
+
+
+@app.cell
+def _(ask, northwind_database):
+    ask(northwind_database, """
+        SELECT c.CategoryName,
+               sum(d.UnitPrice * d.Quantity * (1 - d.Discount)) AS revenue
+        FROM orders AS o
+        JOIN order_details AS d ON d.OrderID = o.OrderID
+        JOIN products AS p ON p.ProductID = d.ProductID
+        JOIN categories AS c ON c.CategoryID = p.CategoryID
+        WHERE o.ShipCountry = 'USA'
+        GROUP BY c.CategoryName
+        ORDER BY revenue DESC
     """)
     return
 
@@ -464,7 +558,7 @@ def _(mo, os, pl):
             return pl.DataFrame(_cursor.fetchall(), schema=_columns, orient="row")
 
     ask_server("SELECT TOP 5 SalesOrderID, OrderDate, Freight FROM Sales.SalesOrderHeader ORDER BY SalesOrderID")
-    return
+    return (ask_server,)
 
 
 @app.cell(hide_code=True)
@@ -487,6 +581,19 @@ def _(mo):
     3. Find the customers in `Sales.Customer` who never placed an order, and the products in `Production.Product` that never sold. *Check yourself: 701 customers and 238 products.*
 
     **Going further.** Answer one question of your own about AdventureWorks that needs three tables, and check it against a total you can get from one of them.
+    """)
+    return
+
+
+@app.cell
+def _(ask_server):
+    ask_server("""
+        SELECT
+            (SELECT COUNT(*) FROM Sales.SalesOrderHeader) AS headers,
+            (SELECT COUNT(*) FROM Sales.SalesOrderDetail) AS details,
+            (SELECT COUNT(*)
+             FROM Sales.SalesOrderHeader AS h
+             JOIN Sales.SalesOrderDetail AS d ON d.SalesOrderID = h.SalesOrderID) AS joined
     """)
     return
 
@@ -521,6 +628,11 @@ def _(mo):
 
     **Going further.** For each region, the number of territories and the number of them that somebody covers.
     """)
+    return
+
+
+@app.cell
+def _():
     return
 
 

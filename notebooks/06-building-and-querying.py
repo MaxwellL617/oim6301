@@ -380,6 +380,11 @@ def _(ask):
 
 
 @app.cell
+def _():
+    return
+
+
+@app.cell
 def _(ask):
     ask("""
     SELECT county, name, sum(population) as total_population
@@ -484,7 +489,8 @@ def _(mo):
 
 @app.cell
 def _(ask):
-    ask("SELECT * FROM high_bill_towns_by_county ORDER BY towns DESC")
+    ask("SELECT * FROM high_bill_towns_by_county ORDER BY towns DESC") 
+
     return
 
 
