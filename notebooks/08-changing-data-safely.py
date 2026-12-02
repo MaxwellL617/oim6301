@@ -229,18 +229,15 @@ def _(mo):
     return
 
 
-@app.cell
-def _():
-    def find_wrong_counts(database):
-        return database.sql("""
-            SELECT c.name, c.towns AS stored_count, count(t.name) AS counted_towns
-            FROM counties AS c
-            LEFT JOIN towns AS t ON t.county = c.name
-            GROUP BY c.name, c.towns
-            HAVING c.towns <> count(t.name)
-        """).pl()
-
-    return (find_wrong_counts,)
+@app.function
+def find_wrong_counts(database):
+    return database.sql("""
+        SELECT c.name, c.towns AS stored_count, count(t.name) AS counted_towns
+        FROM counties AS c
+        LEFT JOIN towns AS t ON t.county = c.name
+        GROUP BY c.name, c.towns
+        HAVING c.towns <> count(t.name)
+    """).pl()
 
 
 @app.cell(hide_code=True)
@@ -252,12 +249,12 @@ def _(mo):
 
 
 @app.cell
-def _(build_database, duckdb, find_wrong_counts, mo):
+def _(build_database, duckdb, mo):
     _database = build_database()
     try:
         _database.execute("UPDATE towns SET county = 'Suffolk' WHERE name = 'Brookline'")
         _database.execute("UPDATE counties SET towns = towns - 1 WHERE name = 'Norfolk'")
-        _database.execute("UPDATE counties SET town = towns + 1 WHERE name = 'Suffolk'")
+        _database.execute("UPDATE counties SET towns = towns + 1 WHERE name = 'Suffolk'")
         _message = "no error"
     except duckdb.Error as _error:
         _message = str(_error).splitlines()[0]
@@ -282,13 +279,13 @@ def _(mo):
 
 
 @app.cell
-def _(build_database, duckdb, find_wrong_counts, mo):
+def _(build_database, duckdb, mo):
     _database = build_database()
     try:
         _database.begin()
         _database.execute("UPDATE towns SET county = 'Suffolk' WHERE name = 'Brookline'")
         _database.execute("UPDATE counties SET towns = towns - 1 WHERE name = 'Norfolk'")
-        _database.execute("UPDATE counties SET town = towns + 1 WHERE name = 'Suffolk'")
+        _database.execute("UPDATE counties SET towns = towns + 1 WHERE name = 'Suffolk'")
         _database.commit()
         _message = "committed"
     except duckdb.Error as _error:
@@ -313,7 +310,7 @@ def _(mo):
 
 
 @app.cell
-def _(build_database, duckdb, find_wrong_counts, mo):
+def _(build_database, duckdb, mo):
     _database = build_database()
     try:
         _database.begin()
@@ -365,18 +362,15 @@ def _(mo):
     return
 
 
-@app.cell
-def _():
-    def find_town_with_fstring(database, town_name):
-        return database.sql(
-            f"SELECT name, county, population FROM towns WHERE name = '{town_name}'"
-        ).pl()
-
-    return (find_town_with_fstring,)
+@app.function
+def find_town_with_fstring(database, town_name):
+    return database.sql(
+        f"SELECT name, county, population FROM towns WHERE name = '{town_name}'"
+    ).pl()
 
 
 @app.cell
-def _(build_database, find_town_with_fstring):
+def _(build_database):
     find_town_with_fstring(build_database(), "Wellesley")
     return
 
@@ -390,7 +384,7 @@ def _(mo):
 
 
 @app.cell
-def _(build_database, find_town_with_fstring):
+def _(build_database):
     find_town_with_fstring(build_database(), "x' OR '1'='1")
     return
 
@@ -411,19 +405,16 @@ def _(mo):
     return
 
 
-@app.cell
-def _():
-    def find_town(database, town_name):
-        return database.sql(
-            "SELECT name, county, population FROM towns WHERE name = ?",
-            params=[town_name],
-        ).pl()
-
-    return (find_town,)
+@app.function
+def find_town(database, town_name):
+    return database.sql(
+        "SELECT name, county, population FROM towns WHERE name = ?",
+        params=[town_name],
+    ).pl()
 
 
 @app.cell
-def _(build_database, find_town):
+def _(build_database):
     find_town(build_database(), "x' OR '1'='1")
     return
 
