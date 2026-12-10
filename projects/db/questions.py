@@ -60,7 +60,7 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Question 1
+    Question 1: Each project's expenses against its budget, and the share of the budget spent, the largest share first.
     """)
     return
 
@@ -84,26 +84,57 @@ def _(ask):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Question 2
+    Above is each project and its budget as well as the actual expenses and its share of its budget. The table is organized by the distinct name of each project. The level of detail is simply the project name itself.
     """)
-    return
-
-
-@app.cell
-def _(ask):
-    ask("""SELECT last_name, name,description, due_date, completed_date, datediff('day',due_date, completed_date) as complete_diff_days
-    from people
-    join project_members using (person_id)
-    join projects using (project_id)
-    join tasks using (project_id)
-    group by last_name,name,description ,due_date, completed_date""")
     return
 
 
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Question 3
+    Question 2 The tasks past their due date and not completed, with the project's name and the name of the person assigned. (three tables or more)
+    """)
+    return
+
+
+@app.cell
+def _(ask):
+    ask("""
+    SELECT
+        p.last_name,
+        pr.name AS project_name,
+        t.description AS task_description,
+        t.due_date,
+        t.completed_date,
+        DATEDIFF('day', t.due_date, CURRENT_DATE) AS days_overdue
+    FROM people p
+    JOIN project_members pm
+        ON p.person_id = pm.person_id
+    JOIN projects pr
+        ON pm.project_id = pr.project_id
+    JOIN tasks t
+        ON pr.project_id = t.project_id
+    WHERE
+        t.due_date < CURRENT_DATE
+        AND t.completed_date IS NULL
+    ORDER BY
+        t.due_date ASC;
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    This query identifies all tasks that have passed their due date but have not yet been completed. It combines four tables: People, Project Members, Projects, and Tasks. These tables are joined using their respective person and project IDs to connect each employee to their assigned projects and the tasks associated with those projects. The purpose of this query is to help identify outstanding project responsibilities, determine which employees are assigned to them, and assess how long tasks have remained incomplete. This can help project managers identify potential delays and determine where additional attention or resources may be needed.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    Question 3 Each person's hours a week across all active projects, and the people above 40.
     """)
     return
 
@@ -123,7 +154,15 @@ def _(ask):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Question 4
+    This query identifies employees who are assigned more than 40 hours per week to an individual project. It joins the People, Project Members, and Projects tables to retrieve each employee's full name, the project they are assigned to, and their allocated weekly hours. The WHERE clause filters the results to include only project assignments exceeding 40 hours per week, while the ORDER BY clause organizes the results alphabetically by employee name. The query returned no results, which likely indicates that no individual project assignments in the dataset exceed 40 hours per week.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    Question 4 Expenses by category over the last 90 days, keeping only the categories whose total is above the average of the category totals
     """)
     return
 
@@ -151,7 +190,15 @@ def _(ask):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Question 5
+    This query analyzes expenses from the past 90 days and identifies spending categories with totals above the average across all categories. It uses the Expenses table and groups individual transactions by category using the GROUP BY clause. The SUM() function calculates the total expenses for each category, while ROUND() formats the totals to two decimal places. The query also uses a nested subquery to calculate the average of all category expense totals. The inner subquery first groups expenses by category and calculates the total spending within each category.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    Question 5: The projects with no expenses at all.
     """)
     return
 
@@ -162,6 +209,14 @@ def _(ask):
     from projects
     left join expenses using(project_id)
     WHERE amount IS NULL""")
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    This query identifies projects that have no associated expenses by combining the Projects and Expenses tables using a left join. The left join retains all projects, including those without matching expense records. The where clause filters the results by selecting only records where the expense project_id is NULL, indicating that no matching expense exists. The resulting table displays the names of projects that have not recorded any expenses, with each row representing one project.
+    """)
     return
 
 
