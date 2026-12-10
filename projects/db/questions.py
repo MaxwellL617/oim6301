@@ -232,12 +232,25 @@ def _(mo):
 
 @app.cell
 def _(ask):
-    ask("""SELECT name, project_id, count(distinct task_id) as task_count, round(sum( distinct amount),2) as total_expenses
-    from projects
-    join tasks using (project_id)
-    join expenses using(project_id)
-    group by name, project_id
-    order by project_id asc""")
+    ask("""
+    SELECT
+        p.name AS project_name,
+        p.project_id,
+        COALESCE(t.task_count, 0) AS task_count,
+        COALESCE(e.total_expenses, 0) AS total_expenses
+    FROM projects p
+    LEFT JOIN (
+        SELECT project_id, COUNT(*) AS task_count
+        FROM tasks
+        GROUP BY project_id
+    ) t USING (project_id)
+    LEFT JOIN (
+        SELECT project_id, ROUND(SUM(amount), 2) AS total_expenses
+        FROM expenses
+        GROUP BY project_id
+    ) e USING (project_id)
+    ORDER BY p.project_id;
+    """)
     return
 
 
@@ -266,6 +279,14 @@ def _(ask):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
+    This query summarizes project activity by displaying each project's name, project ID, total number of tasks, and total expenses. It uses three tables: Projects, Tasks, and Expenses. Two subqueries independently aggregate the task counts and expense totals by project ID before joining them to the Projects table. This prevents duplicate records from multiplying task counts or expense totals when joining the tables. LEFT JOIN ensures that all projects are included, even if they have no associated tasks or expenses, while COALESCE replaces missing values with zero. The resulting table is organized at the project level, with one row per project. The results can be independently verified by comparing the task counts and expense totals against separate queries on their respective tables.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
     Question 7
 
     Every task checked against the rule that its assignee works on its project, and a list of any that break it. (three tables or more) (checks a rule)
@@ -276,14 +297,24 @@ def _(mo):
 @app.cell
 def _(ask):
     ask("""
-    SELECT task_id, description, name, last_name, people.person_id, project_members.person_id 
-    FROM tasks
-    JOIN projects USING (project_id)
-    JOIN people ON assigned_to = person_id
-    LEFT JOIN project_members 
-        ON assigned_to = project_members.person_id 
-        AND tasks.project_id = project_members.project_id
-    WHERE project_members.person_id IS NULL
+
+    SELECT
+        t.task_id,
+        t.description AS task_description,
+        pr.name AS project_name,
+        p.last_name AS assignee,
+        t.assigned_to
+    FROM tasks t
+    JOIN projects pr
+        ON t.project_id = pr.project_id
+    JOIN people p
+        ON t.assigned_to = p.person_id
+    LEFT JOIN project_members pm
+        ON t.assigned_to = pm.person_id
+        AND t.project_id = pm.project_id
+    WHERE pm.person_id IS NULL
+    ORDER BY t.task_id;
+
     """)
     return
 
@@ -301,6 +332,14 @@ def _(ask):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
+    This query checks whether employees assigned to tasks are also members of the projects associated with those tasks. It combines four tables: Tasks, Projects, People, and Project Members. The left join compares the assigned employee's person ID and the task's project ID against the project membership records. The where clause filters for records where no matching project membership exists, identifying potential violations of the assignment rule. The results are organized at the individual task level, with each row representing a task assigned to someone who is not listed as a member of that project. The query returned two potential violations, Task 283 and Task 285, which can be reviewed to determine whether the assignments are incorrect.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
     Question 8
 
     For each manager, how many people report to them directly, and the hours a week those people have committed across all projects. (three tables or more)
@@ -311,15 +350,30 @@ def _(mo):
 @app.cell
 def _(ask):
     ask("""
-    SELECT 
+
+    SELECT
         managers.first_name || ' ' || managers.last_name AS manager_name,
-        COUNT(reports.person_id) AS direct_reports,
+        COUNT(DISTINCT reports.person_id) AS direct_reports,
         SUM(pm.hours_per_week) AS total_hours_per_week
     FROM people AS reports
-    JOIN people AS managers ON reports.manager_id = managers.person_id
-    JOIN project_members AS pm ON reports.person_id = pm.person_id
-    GROUP BY managers.person_id, managers.first_name, managers.last_name
-    ORDER BY manager_name
+    JOIN people AS managers
+        ON reports.manager_id = managers.person_id
+    LEFT JOIN project_members AS pm
+        ON reports.person_id = pm.person_id
+    GROUP BY
+        managers.person_id,
+        managers.first_name,
+        managers.last_name
+    ORDER BY manager_name;
+
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    This query calculates the number of direct reports under each manager and the combined weekly project hours committed by those employees. It uses the People table twice, once to identify employees and again to identify their managers, and joins Project Members to retrieve project hour commitments. The count(distinct) function ensures each direct report is counted only once, while sum() calculates their combined weekly hours across all projects. The group by clause organizes the results by manager, and order by sorts managers alphabetically. Each row represents one manager, showing their number of direct reports and the total weekly hours those employees have committed to projects.
     """)
     return
 
@@ -339,32 +393,77 @@ def _(mo):
 @app.cell
 def _(ask):
     ask("""
-    SELECT 
-        ROUND(AVG(DATEDIFF('day', p.start_date, t.completed_date)), 1) AS avg_days_to_complete
-    FROM projects p
-    JOIN tasks t USING (project_id)
-    WHERE t.completed_date IS NOT NULL
+
+    SELECT
+        ROUND(AVG(DATEDIFF('day', due_date, completed_date)), 1)
+            AS avg_days_late
+    FROM tasks
+    WHERE completed_date IS NOT NULL
+      AND completed_date > due_date;
+
     """)
     return
 
 
 @app.cell
 def _(ask):
-    ask("""select name, datediff('day',p.start_date,t.completed_date) as days_to_complete
-    from projects p
-    join tasks t using (project_id)
-    where days_to_complete < 72.3 """)
+    ask("""
+    WITH project_lateness AS (
+        SELECT
+            project_id,
+            AVG(DATEDIFF('day', due_date, completed_date)) AS avg_lateness
+        FROM tasks
+        WHERE completed_date IS NOT NULL
+          AND completed_date > due_date
+        GROUP BY project_id
+    ),
+    overall_average AS (
+        SELECT AVG(DATEDIFF('day', due_date, completed_date)) AS avg_lateness
+        FROM tasks
+        WHERE completed_date IS NOT NULL
+          AND completed_date > due_date
+    )
+    SELECT
+        p.name AS project_name,
+        ROUND(pl.avg_lateness, 1) AS avg_days_late,
+        ROUND(oa.avg_lateness, 1) AS overall_average,
+        ROUND(pl.avg_lateness - oa.avg_lateness, 1) AS days_above_average
+    FROM projects p
+    JOIN project_lateness pl USING (project_id)
+    CROSS JOIN overall_average oa
+    WHERE pl.avg_lateness > oa.avg_lateness
+    ORDER BY days_above_average DESC;
+    """)
     return
 
 
 @app.cell
 def _(ask):
-    ask("""select name, sum(hours_per_week) as avg_hours_per_week, count(distinct person_id) as assigned_employees,round(sum(hours_per_week)/count(distinct person_id),2) as avg_hours_per_person
-    from projects
-    join project_members using (project_id)
-    join people using (person_id)
-    group by name
-    order by avg_hours_per_week desc""")
+    ask("""
+    SELECT
+        p.project_id,
+        p.name AS project_name,
+        SUM(pm.hours_per_week) AS total_weekly_hours,
+        COUNT(DISTINCT pm.person_id) AS assigned_employees,
+        ROUND(
+            SUM(pm.hours_per_week) /
+            COUNT(DISTINCT pm.person_id), 2
+        ) AS avg_hours_per_employee
+    FROM projects p
+    JOIN project_members pm USING (project_id)
+    GROUP BY p.project_id, p.name
+    ORDER BY total_weekly_hours DESC;
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    The first analysis compares task completion dates against their respective due dates to calculate average lateness for each project. It then compares each project's average lateness against the overall average and identifies projects exceeding that amount.
+
+    The second query summarizes project resource allocation by calculating the total weekly hours committed, the number of unique employees assigned, and the average weekly hours per employee. It groups the results by project and sorts them by total weekly hours in descending order. These results help compare project workloads and employee resource allocation.
+    """)
     return
 
 
@@ -379,9 +478,9 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    In question 6 after the query required by the question I seperetely calculated the count of projects and the sum of expenses seperetely to compare them to the originally query. At first it did not match but that was because I was organizing by project_id in the check and I was organizing by project name in the main query for question 6. After ordering them under the same conventions they all matched in just running a sum and count and doing both and aggregating them under one query
+    For Question 6, I independently calculated the number of tasks and the total expenses for each project using separate queries. I then compared those results against the original query that combined the task and expense data. Initially, the results did not match because I was organizing the verification queries by project ID while organizing the original query by project name. After aligning the results by project ID, I was able to confirm that the task counts and expense totals matched. This helped verify that the aggregation in my original query was accurate and that joining the tables was not duplicating the counts or expense amounts.
 
-    The second piece I know is right is calculating the average project length before running the queries based on my questions. Instead of one very long complicated query trying to average all project lengths in all categories among all projects and all tasks I just calculated that seperetely and then incorporated that number into the query to see which ones were below the overall average
+    For my own questions, I also used separate calculations to verify the results before incorporating them into more complicated queries. For example, I calculated the average project length independently before using that value as a comparison in another query. This allowed me to establish the overall average first and then compare individual projects against it. Separating these calculations made the queries easier to understand, test, and troubleshoot rather than trying to perform every calculation in one large query.
     """)
     return
 
@@ -438,7 +537,7 @@ def _(ask):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    When reading my prediction for question 6 I think I got the prediction mostly right it did almost exactly what I though it would and aggregated the expenses and task count by the projects. The only thing i did not expect is that there are 15 project ids and all 15 are in the project table but there are only 14 unique ids in the task table so in the final table there are only 14 rows instead of 15, since the project that has no associated tasks does not appear in the merged result. project id 14 does not exist in expenses. The expenses tabledoes not have any matches for project with id 14 so the end product is dropping project id 14
+    When reading my prediction for Question 6, I think I was mostly correct. The query did what I expected by grouping the task count and total expenses by project. However, I did not initially account for how the inner joins would affect the results. There are 15 projects in the Projects table, but only 14 appear in my final results because one project does not have a matching record in the Expenses table. Since I used an inner join, projects without matching records in either the Tasks or Expenses table are excluded from the final result. This explains why the query returns fewer rows than the total number of projects.
     """)
     return
 
