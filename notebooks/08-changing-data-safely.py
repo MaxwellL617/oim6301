@@ -192,6 +192,11 @@ def _(build_database):
     return
 
 
+@app.cell
+def _():
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -205,7 +210,7 @@ def _(mo):
     mo.md(r"""
     ## ✏️ A · A County and Its Towns
 
-    **No agent for this one**, and no code completion either. When the editor suggests code in grey as you type, press `Esc` and keep typing your own.
+     "No agent for this one" , and no code completion either. When the editor suggests code in grey as you type, press `Esc` and keep typing your own.
 
     1. In a cell of your own, start from `build_database()` and try to delete Norfolk County. Show the message. *Check yourself: the message contains `still referenced`.*
     2. Delete Norfolk the way that works, then count the rows of both tables. *Check yourself: 323 towns and 13 counties.*
@@ -214,6 +219,42 @@ def _(mo):
 
     **Going further.** Pick a table in your database project that other tables point at. Which delete from it would a manager of that business ask for, and what should happen to the rows that point at it?
     """)
+    return
+
+
+@app.cell
+def _(build_database):
+    _database = build_database()
+    _database.execute("DELETE FROM towns WHERE county = 'Norfolk'")
+    _database.execute("DELETE FROM counties WHERE name = 'Norfolk'")
+    _database.sql("""
+        SELECT (SELECT count(*) FROM towns) AS towns,
+               (SELECT count(*) FROM counties) AS counties
+    """).pl()
+    return
+
+
+@app.cell
+def _(build_database, duckdb):
+    _database = build_database()
+    try:
+        _database.execute("DELETE FROM counties WHERE name = 'Norfolk'")
+        _message = "deleted"
+    except duckdb.ConstraintException as _error:
+        _message = str(_error).splitlines()[0]
+    _message
+    return
+
+
+@app.cell
+def _(build_database):
+    _database = build_database()
+    _database.execute("DELETE FROM towns WHERE county = 'Norfolk'")
+    _database.execute("DELETE FROM counties WHERE name = 'Norfolk'")
+    _database.sql("""
+        SELECT (SELECT count(*) FROM towns) AS towns,
+               (SELECT count(*) FROM counties) AS counties
+    """).pl()
     return
 
 
@@ -352,6 +393,30 @@ def _(mo):
     return
 
 
+@app.cell
+def _(build_database, duckdb, mo):
+    _database = build_database()
+    try:
+        _database.begin()
+        _database.execute("UPDATE towns SET county = 'Suffolk' WHERE name = 'Cambridge'")
+        _database.execute("UPDATE counties SET towns = towns - 1 WHERE name = 'Middlesex'")
+        _database.execute("UPDATE counties SET towns = towns + 1 WHERE name = 'Suffolk'")
+        _database.commit()
+        _message = "committed"
+    except duckdb.Error as _error:
+        _database.rollback()
+        _message = "rolled back: " + str(_error).splitlines()[0]
+
+    mo.vstack([
+        _message,
+        find_wrong_counts(_database),
+        _database.sql("""
+            SELECT name, towns FROM counties WHERE name IN ('Middlesex', 'Suffolk')
+        """).pl(),
+    ])
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -443,6 +508,16 @@ def _(mo):
     **Going further.** Put a dropdown of the counties above your function with `mo.ui.dropdown`, so that a user picks a county and sees its towns.
     """)
     return
+
+
+@app.function
+def find_towns_in(database, county_name):
+    return database.sql("""
+        SELECT name, average_single_family_bill_dollars
+        FROM towns
+        WHERE county = ?
+        ORDER BY average_single_family_bill_dollars DESC
+    """, params=[county_name]).pl()
 
 
 @app.cell(hide_code=True)
