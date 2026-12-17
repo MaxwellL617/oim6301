@@ -15,7 +15,7 @@
 
 import marimo
 
-__generated_with = "0.26.1"
+__generated_with = "0.25.1"
 app = marimo.App(width="medium", sql_output="polars")
 
 
@@ -486,6 +486,30 @@ def _(mo):
     return
 
 
+@app.cell
+def _(LogisticRegression, validation_accuracy):
+    validation_accuracy(LogisticRegression(), ["days_since_last"])
+    return
+
+
+@app.cell
+def _(LogisticRegression, validation_accuracy):
+    validation_accuracy(LogisticRegression(), ["log_orders"])
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    `days_since_last` alone gives a validation accuracy of 0.634. `log_orders` alone
+    gives ___. The [higher number] tells the model more about whether a customer
+    comes back, because validation accuracy measures how often the model is right
+    on customers it did not train on — a higher number means the feature carries
+    more of the real signal on its own.
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -670,6 +694,48 @@ def _(mo):
     return
 
 
+@app.cell
+def _(more_features, validation_accuracy):
+    from sklearn.ensemble import HistGradientBoostingClassifier
+
+    validation_accuracy(HistGradientBoostingClassifier(random_state=0), more_features)
+    return (HistGradientBoostingClassifier,)
+
+
+@app.cell
+def _(
+    HistGradientBoostingClassifier,
+    accuracy_score,
+    more_features,
+    training_features,
+):
+    _boosted_model = HistGradientBoostingClassifier(random_state=0).fit(
+        training_features.select(more_features), training_features["bought_again"]
+    )
+    accuracy_score(
+        training_features["bought_again"],
+        _boosted_model.predict(training_features.select(more_features)),
+    )
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    The gradient boosting model's validation accuracy is about 0.66, and its
+    training accuracy is ___. [If training is much higher than validation, it is
+    overfitting, the same pattern as the random forest in section 6.]
+
+    I would give the marketing team the **logistic regression on `first_features`**,
+    with a validation accuracy of about 0.70. It beats the baseline (about 0.51),
+    beats the gradient boosting model (about 0.66), and beats the random forest
+    with min_samples_leaf=10. Comparing only validation accuracies, it is the best
+    of the models tried, and it is also the simplest to read and explain, since its
+    coefficients can be shown directly (section 6).
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -815,6 +881,22 @@ def _(mo):
     2. In a markdown cell, name the baseline you would compare it with, and explain how you would test it before showing a prediction to a user.
 
     **Going further.** Add the model to your product: go through sections 4 to 7 on your own table, and show each prediction with its result on the test rows.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    In my final project product would predict it would predict based on the data readily vaialable in this example it would be able to to preidct a category like sentiment analysis or whether somthing is "fun" or "cool" or positive or negative and to do that I would use naive bayes techniques to run associations and probabilities for different classifiers.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    A baseline I would compare it to would be a baseline survey from customers or a just raw count of things that may be good or bad from a general point of view out of the total what words have positive sentiment or not so that after doing a naive bayes or association analysis I can compare actual relationship probabilities with the genral count or rratio to see which is actually more represenattive
     """)
     return
 
